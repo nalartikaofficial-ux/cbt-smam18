@@ -326,6 +326,25 @@ function OfficialExamChamberContent() {
                             setSessionLockMessage("Batas waktu pengerjaan sesi ujian telah berakhir. Akses ditutup otomatis.");
                         }
                     }
+                    if (res.data.durasi_subtes_detik && typeof res.data.durasi_subtes_detik === "object") {
+                        const durMap = res.data.durasi_subtes_detik as Record<string, number>;
+                        setSubtestsList((prev) =>
+                            prev.map((st) => {
+                                const secVal = Number(durMap[st.code]);
+                                return !isNaN(secVal) && secVal > 0
+                                    ? { ...st, defaultDurationMinutes: secVal / 60 }
+                                    : st;
+                            })
+                        );
+                        // Set waktu awal subtes ke-1 (PU) jika siswa belum punya progres tersimpan
+                        if (!localStorage.getItem(`cbt_progress_${sessionData.nisn}`)) {
+                            const firstCode = SNBT_STRUCTURE[0].code;
+                            const firstSec = Number(durMap[firstCode]);
+                            if (!isNaN(firstSec) && firstSec > 0) {
+                                setSubtestTimeLeft(firstSec);
+                            }
+                        }
+                    }
                     if (res.data.waktu_selesai) {
                         const endTimestamp = new Date(res.data.waktu_selesai).getTime();
                         if (!isNaN(endTimestamp)) setHardEndTime(endTimestamp);
@@ -1473,7 +1492,10 @@ function OfficialExamChamberContent() {
                                 <span>Subtes Berikutnya: {nextSubtest.name}</span>
                             </div>
                             <div className="text-slate-600 leading-relaxed pl-6 space-y-1">
-                                <div>• Alokasi Waktu: <strong>{nextSubtest.defaultDurationMinutes} Menit</strong></div>
+                                <div>• Alokasi Waktu: <strong>{Math.floor((nextSubtest.defaultDurationMinutes * 60) / 60)} Menit{" "}
+                                    {Math.round((nextSubtest.defaultDurationMinutes * 60) % 60) > 0
+                                        ? `${Math.round((nextSubtest.defaultDurationMinutes * 60) % 60)} Detik`
+                                        : ""}</strong></div>
                                 <div>• Jumlah Butir: <strong>{nextSubtestQCount} Butir Soal</strong></div>
                             </div>
                         </div>

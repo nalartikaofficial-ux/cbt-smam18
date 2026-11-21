@@ -4,6 +4,16 @@ import { createClient } from "@supabase/supabase-js";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
+const DEFAULT_DURASI_SUBTES = {
+    PU: 1800,
+    PPU: 900,
+    PBM: 1500,
+    PK: 1200,
+    LIT_INDO: 2700,
+    LIT_ENG: 1800,
+    PM: 2700
+};
+
 function getSupabaseClient() {
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
     const supabaseKey =
@@ -26,14 +36,20 @@ export async function GET() {
         if (error) throw error;
         return NextResponse.json({
             status: "success",
-            data: data || {
-                id: 1,
-                paket_aktif: "PAKET_1",
-                nama_paket: "Simulasi Terstandarisasi SNBT 2026",
-                token_resmi: "SM18UT",
-                status_akses: "DIBUKA",
-                durasi_menit: 195
-            }
+            data: data
+                ? {
+                    ...data,
+                    durasi_subtes_detik: data.durasi_subtes_detik || DEFAULT_DURASI_SUBTES
+                }
+                : {
+                    id: 1,
+                    paket_aktif: "PAKET_1",
+                    nama_paket: "Simulasi Terstandarisasi SNBT 2026",
+                    token_resmi: "SM18UT",
+                    status_akses: "DIBUKA",
+                    durasi_menit: 195,
+                    durasi_subtes_detik: DEFAULT_DURASI_SUBTES
+                }
         });
     } catch (err: any) {
         return NextResponse.json(
@@ -56,6 +72,7 @@ export async function POST(request: Request) {
             status_akses: body.status_akses || "DIBUKA",
             waktu_mulai: body.waktu_mulai || null,
             waktu_selesai: body.waktu_selesai || null,
+            durasi_subtes_detik: body.durasi_subtes_detik || DEFAULT_DURASI_SUBTES,
             updated_at: new Date().toISOString()
         };
 
