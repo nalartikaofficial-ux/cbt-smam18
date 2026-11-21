@@ -35,6 +35,26 @@ import {
     Ban
 } from "lucide-react";
 
+export const SNBT_SUBTEST_DURATION_CONFIG = [
+    { code: "PU", label: "Penalaran Umum (PU)", defaultSec: 30 * 60 },
+    { code: "PPU", label: "Pengetahuan & Pemahaman Umum (PPU)", defaultSec: 15 * 60 },
+    { code: "PBM", label: "Pemahaman Bacaan & Menulis (PBM)", defaultSec: 25 * 60 },
+    { code: "PK", label: "Pengetahuan Kuantitatif (PK)", defaultSec: 20 * 60 },
+    { code: "LIT_INDO", label: "Literasi Bahasa Indonesia", defaultSec: 45 * 60 },
+    { code: "LIT_ENG", label: "Literasi Bahasa Inggris", defaultSec: 30 * 60 },
+    { code: "PM", label: "Penalaran Matematika (PM)", defaultSec: 45 * 60 }
+];
+
+const DEFAULT_SNBT_DURATIONS: Record<string, number> = {
+    PU: 1800,
+    PPU: 900,
+    PBM: 1500,
+    PK: 1200,
+    LIT_INDO: 2700,
+    LIT_ENG: 1800,
+    PM: 2700
+};
+
 export interface StudentItem {
     nisn: string;
     nama: string;
@@ -62,6 +82,7 @@ export interface MasterSession {
     status_akses: "DIBUKA" | "TERKUNCI" | "SELESAI";
     waktu_mulai: string;
     waktu_selesai: string;
+    durasi_subtes_detik?: Record<string, number>;
 }
 
 function normalizeSubtest(val: unknown): number {
@@ -70,7 +91,6 @@ function normalizeSubtest(val: unknown): number {
     return Math.max(200, Math.min(1000, Math.round(n)));
 }
 
-// Kalkulasi tunggal (100% identik dengan Layar Siswa & Dashboard Analisis)
 function getUnifiedScore(item: Partial<StudentItem>): number {
     const subs = [
         Number(item.skor_pu) || 0,
@@ -153,14 +173,14 @@ export default function ProctorMasterDashboard() {
     const [filterKelas, setFilterKelas] = useState<string>("ALL");
     const [tokenCopied, setTokenCopied] = useState(false);
 
-    // Master Sesi Real-Time
     const [masterSession, setMasterSession] = useState<MasterSession>({
         paket_aktif: "PAKET_1",
         nama_paket: "Simulasi Terstandarisasi SNBT 2026",
         token_resmi: "SM18UT",
         status_akses: "DIBUKA",
         waktu_mulai: "2026-11-15T07:30",
-        waktu_selesai: "2026-11-15T11:30"
+        waktu_selesai: "2026-11-15T11:30",
+        durasi_subtes_detik: { ...DEFAULT_SNBT_DURATIONS }
     });
     const [isSavingSchedule, setIsSavingSchedule] = useState(false);
     const [customMinutes, setCustomMinutes] = useState<number>(5);
@@ -198,10 +218,17 @@ export default function ProctorMasterDashboard() {
             const res = await fetch(`/api/session?_t=${Date.now()}`, { cache: "no-store" });
             const json = await res.json();
             if (json.status === "success" && json.data) {
+                const cachedDur = typeof window !== "undefined" ? localStorage.getItem("snbt_subtest_durations_sec") : null;
+                const parsedCachedDur = cachedDur ? JSON.parse(cachedDur) : {};
                 setMasterSession({
                     ...json.data,
                     waktu_mulai: json.data.waktu_mulai ? String(json.data.waktu_mulai).substring(0, 16) : "2026-11-15T07:30",
-                    waktu_selesai: json.data.waktu_selesai ? String(json.data.waktu_selesai).substring(0, 16) : "2026-11-15T11:30"
+                    waktu_selesai: json.data.waktu_selesai ? String(json.data.waktu_selesai).substring(0, 16) : "2026-11-15T11:30",
+                    durasi_subtes_detik: {
+                        ...DEFAULT_SNBT_DURATIONS,
+                        ...parsedCachedDur,
+                        ...(json.data.durasi_subtes_detik || {})
+                    }
                 });
             }
         } catch (err) {
@@ -275,7 +302,7 @@ export default function ProctorMasterDashboard() {
                 router.replace("/admin");
             }
         }
-    }, []);
+    }, [router]);
 
     useEffect(() => {
         if (!isAuthorized) return;
@@ -305,16 +332,24 @@ export default function ProctorMasterDashboard() {
         if (e) e.preventDefault();
         setIsSavingSchedule(true);
 
+        const finalDurations =
+            customPayload?.durasi_subtes_detik || masterSession.durasi_subtes_detik || DEFAULT_SNBT_DURATIONS;
+
         const payload = {
             paket_aktif: customPayload?.paket_aktif || masterSession.paket_aktif,
             nama_paket: customPayload?.nama_paket || masterSession.nama_paket,
             token_resmi: (customPayload?.token_resmi || masterSession.token_resmi).toUpperCase(),
             status_akses: customPayload?.status_akses || masterSession.status_akses,
             waktu_mulai: customPayload?.waktu_mulai || masterSession.waktu_mulai,
-            waktu_selesai: customPayload?.waktu_selesai || masterSession.waktu_selesai
+            waktu_selesai: customPayload?.waktu_selesai || masterSession.waktu_selesai,
+            durasi_subtes_detik: finalDurations
         };
 
         try {
+            if (typeof window !== "undefined") {
+                localStorage.setItem("snbt_subtest_durations_sec", JSON.stringify(finalDurations));
+            }
+
             const res = await fetch("/api/session", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
@@ -324,7 +359,7 @@ export default function ProctorMasterDashboard() {
             if (json.status !== "success") throw new Error(json.message);
 
             setMasterSession((prev) => ({ ...prev, ...payload }));
-            alert("Jadwal & Token ujian berhasil diterapkan ke database Supabase!");
+            alert("Jadwal, Token & Durasi 7 Subtes SNBT berhasil diterapkan!");
         } catch (err: any) {
             alert(`Gagal menyimpan jadwal: ${err.message || ""}`);
         } finally {
@@ -814,7 +849,7 @@ export default function ProctorMasterDashboard() {
             </header>
 
             <div className="max-w-7xl w-full mx-auto p-3.5 sm:p-6 space-y-5 sm:space-y-6 print:p-0 print:m-0 print:space-y-0 print:w-full print:max-w-none">
-                {/* 1. MASTER PANEL TOKEN & PENJADWALAN REAL-TIME */}
+                {/* 1. MASTER PANEL TOKEN, DURASI 7 SUBTES & PENJADWALAN REAL-TIME */}
                 <div className="print-hidden bg-gradient-to-r from-blue-900 via-indigo-900 to-slate-900 rounded-3xl p-5 sm:p-7 text-white shadow-lg space-y-5 text-left">
                     <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-white/10 pb-4">
                         <div className="flex items-center gap-3">
@@ -823,10 +858,10 @@ export default function ProctorMasterDashboard() {
                             </div>
                             <div>
                                 <div className="text-[10px] font-mono font-bold tracking-widest text-amber-300 uppercase">
-                                    PENGATURAN RUANG UJIAN TERPUSAT
+                                    PENGATURAN RUANG UJIAN TERPUSAT UTBK-SNBT
                                 </div>
                                 <h2 className="text-base sm:text-xl font-black text-white">
-                                    Token Resmi & Penjadwalan Waktu Nyata
+                                    Token Resmi, Durasi Subtes & Penjadwalan
                                 </h2>
                                 <p className="text-xs text-blue-200">
                                     Status Sesi:{" "}
@@ -947,6 +982,70 @@ export default function ProctorMasterDashboard() {
                             />
                         </div>
 
+                        {/* Durasi Per Subtes SNBT (Menit & Detik) */}
+                        <div className="sm:col-span-2 lg:col-span-12 pt-2 border-t border-white/10 space-y-2.5">
+                            <div className="text-[11px] font-bold text-amber-300 font-mono uppercase tracking-wider">
+                                PENGATURAN DURASI WAKTU PER SUBTES UTBK-SNBT (MENIT & DETIK):
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                                {SNBT_SUBTEST_DURATION_CONFIG.map((sub) => {
+                                    const currentTotalSec = masterSession.durasi_subtes_detik?.[sub.code] ?? sub.defaultSec;
+                                    const mins = Math.floor(currentTotalSec / 60);
+                                    const secs = currentTotalSec % 60;
+
+                                    return (
+                                        <div key={sub.code} className="p-2.5 rounded-2xl bg-white/5 border border-white/15 space-y-1.5">
+                                            <div className="text-[10.5px] font-bold text-blue-200 font-mono truncate" title={sub.label}>
+                                                {sub.label}
+                                            </div>
+                                            <div className="grid grid-cols-2 gap-1.5">
+                                                <div className="flex items-center gap-1 bg-black/30 border border-white/15 rounded-xl px-2.5 py-1.5">
+                                                    <input
+                                                        type="number"
+                                                        min={0}
+                                                        max={300}
+                                                        value={mins}
+                                                        onChange={(e) => {
+                                                            const newM = Math.max(0, Number(e.target.value) || 0);
+                                                            setMasterSession((prev) => ({
+                                                                ...prev,
+                                                                durasi_subtes_detik: {
+                                                                    ...(prev.durasi_subtes_detik || DEFAULT_SNBT_DURATIONS),
+                                                                    [sub.code]: newM * 60 + secs
+                                                                }
+                                                            }));
+                                                        }}
+                                                        className="w-full bg-transparent text-amber-300 font-mono font-black text-xs outline-none"
+                                                    />
+                                                    <span className="text-[9.5px] font-mono text-slate-300">Mnt</span>
+                                                </div>
+                                                <div className="flex items-center gap-1 bg-black/30 border border-white/15 rounded-xl px-2.5 py-1.5">
+                                                    <input
+                                                        type="number"
+                                                        min={0}
+                                                        max={59}
+                                                        value={secs}
+                                                        onChange={(e) => {
+                                                            const newS = Math.min(59, Math.max(0, Number(e.target.value) || 0));
+                                                            setMasterSession((prev) => ({
+                                                                ...prev,
+                                                                durasi_subtes_detik: {
+                                                                    ...(prev.durasi_subtes_detik || DEFAULT_SNBT_DURATIONS),
+                                                                    [sub.code]: mins * 60 + newS
+                                                                }
+                                                            }));
+                                                        }}
+                                                        className="w-full bg-transparent text-amber-300 font-mono font-black text-xs outline-none"
+                                                    />
+                                                    <span className="text-[9.5px] font-mono text-slate-300">Dtk</span>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        </div>
+
                         <div className="sm:col-span-2 lg:col-span-12 flex justify-end pt-1">
                             <button
                                 type="submit"
@@ -954,7 +1053,7 @@ export default function ProctorMasterDashboard() {
                                 className="w-full sm:w-auto py-2.5 px-6 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-all disabled:opacity-50 shadow-md"
                             >
                                 <Save className="w-4 h-4" />
-                                <span>{isSavingSchedule ? "Menyimpan ke Server..." : "Terapkan Jadwal Ujian"}</span>
+                                <span>{isSavingSchedule ? "Menyimpan ke Server..." : "Terapkan Jadwal & Durasi Ujian"}</span>
                             </button>
                         </div>
                     </form>
@@ -1636,7 +1735,7 @@ export default function ProctorMasterDashboard() {
                     </div>
                 )}
 
-                {/* TAB 4: REKAPITULASI NILAI IRT (TERSERAGAMKAN 100% DENGAN MURID & DASHBOARD) */}
+                {/* TAB 4: REKAPITULASI NILAI IRT */}
                 {activeTab === "scores" && (
                     <div className="space-y-6 text-left">
                         <div className="print-hidden bg-white rounded-3xl border border-slate-200 p-5 sm:p-7 space-y-4 shadow-sm">
