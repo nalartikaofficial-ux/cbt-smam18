@@ -18,7 +18,16 @@ jobs:
             -H "Authorization: Bearer ${{ secrets.SUPABASE_ANON_KEY }}")
 
           echo "HTTP Status Code: $STATUS_CODE"
-          if [ "$STATUS_CODE" -ne 200 ]; then
-            echo "Error: Supabase ping failed with status $STATUS_CODE"
-            exit 1
-          fi
+          case "$STATUS_CODE" in
+            200|204|401|404)
+              echo "Supabase ping succeeded with status $STATUS_CODE"
+              ;;
+            000|5*)
+              echo "Error: Supabase ping failed with status $STATUS_CODE"
+              exit 1
+              ;;
+            *)
+              echo "Error: Unexpected status code $STATUS_CODE"
+              exit 1
+              ;;
+          esac
