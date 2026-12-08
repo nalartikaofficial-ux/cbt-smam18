@@ -3,6 +3,7 @@
 import { LIST_PRODI_SNBT } from "@/data/prodiDatabase";
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 import Link from "next/link";
+import SupabaseHealthMonitor from "@/components/SupabaseHealthMonitor";
 import {
     BarChart3,
     Trophy,
@@ -690,6 +691,8 @@ export default function AdminAnalyticsPage() {
 
             {/* KONTEN UTAMA */}
             <div className="max-w-7xl w-full mx-auto p-3.5 sm:p-6 space-y-4 sm:space-y-6 text-left">
+                <SupabaseHealthMonitor />
+
                 {/* PANEL PENGATURAN PEJABAT PENANDATANGAN */}
                 <div className="print-hidden bg-white p-4 sm:p-6 rounded-3xl border border-slate-200 shadow-sm space-y-4">
                     <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
